@@ -1,5 +1,6 @@
-import { StrictMode } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { AuthGate } from "./components/AuthGate";
 import {
   previewBrowserSignIn, readSessionState, rememberTeamSignIn, takeBrowserSignInFromLocation, takePairingCodeFromLocation, takeInvitedEmailFromLocation,
 } from "./lib/session";
@@ -82,8 +83,38 @@ async function chooseRoot(): Promise<React.ReactNode> {
   return <App />;
 }
 
+function AuthenticatedRoot() {
+  const [root, setRoot] = useState<React.ReactNode | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    chooseRoot().then((node) => {
+      if (!cancelled) setRoot(node);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!root) {
+    return <div className="flex min-h-screen items-center justify-center bg-app" />;
+  }
+
+  return <PageBoundary>{root}</PageBoundary>;
+}
+
+function Main() {
+  return (
+    <StrictMode>
+      <AuthGate>
+        <AuthenticatedRoot />
+      </AuthGate>
+    </StrictMode>
+  );
+}
+
 // The window is named before the brand file is asked for: the answer only ever renames it.
 document.title = productName();
-void Promise.all([bootstrapBrand(), chooseRoot(), pageLanguage]).then(([, root]) => {
-  createRoot(document.getElementById("root")!).render(<StrictMode><PageBoundary>{root}</PageBoundary></StrictMode>);
+void Promise.all([bootstrapBrand(), pageLanguage]).then(() => {
+  createRoot(document.getElementById("root")!).render(<Main />);
 });

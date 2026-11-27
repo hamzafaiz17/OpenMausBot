@@ -1,5 +1,6 @@
 // Import first: it reads a Cloud home's secrets off the launcher's pipe before any module can start a process.
 import { BOOT_CLOUD_SECRETS } from "./cloud-secrets-boot.ts";
+import { applyCorsHeaders, checkAuth, handleAuthRoutes, isExemptPath } from "./auth-gate.ts";
 import { startFailureText } from "./start-failure-text.ts";
 import { reserveGmailDrafts } from "./gmail-draft-policy.ts";
 import { createGmailDrafts } from "./host/gmail-drafts.ts";
@@ -12384,6 +12385,13 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
   }
   const path = url.pathname;
   const method = req.method ?? "GET"; cloudPower?.arrived(path, req.headers); // a Cloud home's first request after a wake: what woke it
+  if (await handleAuthRoutes(req, res, path, method, readBody)) return;
+  applyCorsHeaders(req, res);
+  const simpleAuth = checkAuth(req, url);
+  if (path.startsWith("/api/") && !isExemptPath(path) && !simpleAuth.authenticated) {
+    res.setHeader("cache-control", "no-store");
+    return json(res, 401, { error: "Unauthorized", code: "unauthorized" });
+  }
   let m: RegExpMatchArray | null = null;
   let releaseWorkspaceRequest: (() => void) | undefined;
   try {
@@ -12524,9 +12532,9 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     if (method === "GET" && path === "/api/brand" && !gate.auth) {
       return json(res, 200, loadBrand());
     }
-    if (!gate.auth) return json(res, gate.status, { error: gate.error });
-    if (cloudPower && gate.auth.kind === "session") cloudPower.request(path, req.headers, res); // someone using a Cloud home keeps it awake
-    const auth = gate.auth;
+    const auth = gate.auth ?? (simpleAuth.authenticated ? { kind: "loopback" as const, scopes: ["admin" as const, "client" as const] } : null);
+    if (!auth) return json(res, gate.status, { error: gate.error });
+    if (cloudPower && auth.kind === "session") cloudPower.request(path, req.headers, res);
     if (HOSTED_WORKSPACE && auth.kind === "session") {
       const failure = workspaceAccess
         ? await workspaceAccess.authorize(req, auth)

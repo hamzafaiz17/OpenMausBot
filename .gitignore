@@ -43,3 +43,19 @@ deploy/podman/.env
 deploy/podman/.env.*
 !deploy/podman/.env.example
 /.env
+.env
+.env.*
+!.env.example
+
+# Local SQLite & persistent data
+data/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# OS & IDE artifacts
+.vscode/
+.idea/
+Thumbs.db
+.tmpexp/

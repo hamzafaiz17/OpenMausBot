@@ -1,0 +1,28 @@
+services:
+  openmausbot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${OMB_IMAGE:-openmausbot:latest}
+    container_name: openmausbot
+    restart: unless-stopped
+    init: true
+    shm_size: 512m
+    ports:
+      - "127.0.0.1:${HOST_PORT:-5199}:5199"
+    volumes:
+      - ./data:/data
+    environment:
+      - NODE_ENV=production
+      - OMB_PORT=5199
+      - OMB_BIND_ADDRESS=0.0.0.0
+      - APP_AUTH_EMAIL=${APP_AUTH_EMAIL:-admin.pilot84@mauslocal.dev}
+      - APP_AUTH_PASSWORD=${APP_AUTH_PASSWORD:-Maus#94Kx!27Pq}
+      - APP_AUTH_SECRET=${APP_AUTH_SECRET:-MausBotSecretKey!2026!rock-solid-auth-gate-token-signing}
+      - OMB_PUBLIC_URL=${OMB_PUBLIC_URL:-http://localhost:${HOST_PORT:-5199}}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:5199/api/health | grep -q openmausbot"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3

@@ -3,6 +3,8 @@
 // It imports nothing: server code type-checks src/lib/composer-attachments.ts, whose uploads come through here, and
 // must not take in the browser's relay crypto (e2e/) or the live events store with it.
 
+import { getAuthToken, notifyUnauthorized } from "./auth-storage.ts";
+
 /** What this file uses of a RelayLink (src/lib/e2e/relay-link.ts). */
 export interface ServerLink {
   fetch(path: string, request?: { method?: string; headers?: Headers | Record<string, string>; body?: Uint8Array | null; signal?: AbortSignal }): Promise<Response>;
@@ -54,16 +56,33 @@ function ownApiPath(path: string): string | null {
 /** `fetch` for a path on this page's own server. Over the relay, `keepalive` does not apply: the link lives in this page
  * and ends with it. */
 export async function serverFetch(path: string, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  const token = getAuthToken();
+  if (token && !headers.has("authorization")) {
+    headers.set("authorization", `Bearer ${token}`);
+  }
+  const requestInit: RequestInit = {
+    ...init,
+    credentials: init?.credentials ?? "include",
+    headers,
+  };
+
   const current = link;
   const own = current ? ownApiPath(path) : null;
-  // Called as the caller called it: with no options when it gave none.
-  if (!current || own === null) return init ? fetch(path, init) : fetch(path);
-  // A Request turns any body fetch takes (FormData, Blob, URLSearchParams…) into bytes and gives it its content type.
-  const request = new Request(new URL(own, "http://relay.invalid"), { ...init, signal: undefined });
-  const body = request.method === "GET" || request.method === "HEAD" ? null : new Uint8Array(await request.arrayBuffer());
-  // The normalized target: spaces and other unsafe characters encoded, any fragment left out.
-  const { pathname, search } = new URL(request.url);
-  return current.fetch(pathname + search, { method: request.method, headers: request.headers, body, signal: init?.signal ?? undefined });
+  let response: Response;
+  if (!current || own === null) {
+    response = await fetch(path, requestInit);
+  } else {
+    const request = new Request(new URL(own, "http://relay.invalid"), { ...requestInit, signal: undefined });
+    const body = request.method === "GET" || request.method === "HEAD" ? null : new Uint8Array(await request.arrayBuffer());
+    const { pathname, search } = new URL(request.url);
+    response = await current.fetch(pathname + search, { method: request.method, headers: request.headers, body, signal: init?.signal ?? undefined });
+  }
+
+  if (response.status === 401 && !path.startsWith("/api/auth/login") && !path.startsWith("/api/auth/me")) {
+    notifyUnauthorized();
+  }
+  return response;
 }
 
 /** An EventSource on `url` through `current`, as the live events transport uses it (src/lib/live-events.ts): `onerror`
@@ -76,7 +95,7 @@ export function relayEventSource(current: ServerLink, url: string): LiveEventSou
     try {
       const reply = await current.fetch(url, { headers: { accept: "text/event-stream" }, signal: stop.signal });
       if (!reply.ok || !reply.body || !/^text\/event-stream\b/i.test(reply.headers.get("content-type") ?? "")) {
-        await reply.body?.cancel().catch(() => {});
+        await reply.body?.cancel().catch(() => { });
         throw new Error(`live events refused (${reply.status})`);
       }
       if (stop.signal.aborted) return;
@@ -116,7 +135,7 @@ async function readEvents(body: ReadableStream<Uint8Array>, signal: AbortSignal,
     else if (field === "id" && !value.includes("\0")) lastEventId = value;
   };
   try {
-    for (;;) {
+    for (; ;) {
       const { done, value } = await reader.read();
       if (done || signal.aborted) return;
       let text = decoder.decode(value, { stream: true });
@@ -134,6 +153,6 @@ async function readEvents(body: ReadableStream<Uint8Array>, signal: AbortSignal,
       }
     }
   } finally {
-    void reader.cancel().catch(() => {});
+    void reader.cancel().catch(() => { });
   }
 }

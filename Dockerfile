@@ -134,7 +134,7 @@ ENV AGENT_BROWSER_EXECUTABLE_PATH=/opt/openmausbot-browser/chrome \
     OMB_DUCKDB_DIR=/app/duckdb \
     OMB_DATA_DIR=/data/.openmausbot \
     OMB_STATIC_DIR=/app/dist \
-    OMB_PORT=8799 \
+    OMB_PORT=5199 \
     OMB_WEBHOOK_PORT=8800 \
     NODE_ENV=production
 WORKDIR /app
@@ -268,9 +268,10 @@ RUN printf '#!/bin/sh\nexec node /app/dist-server/openmausbot.js "$@"\n' > /usr/
 ENV HOME=/data \
     OMB_CLI_PREFIX="docker compose exec omb openmausbot"
 VOLUME ["/data"]
+EXPOSE 5199
 USER maus
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD curl -sf http://127.0.0.1:8799/api/health | grep -q openmausbot || exit 1
+  CMD curl -sf http://127.0.0.1:5199/api/health | grep -q openmausbot || exit 1
 # The launcher runs dist-server/index.js and starts it again when it asks to
 # (a copied workspace committing, server/restart.ts), so the container, and a
 # Caddy sharing its network, stays up through that restart.

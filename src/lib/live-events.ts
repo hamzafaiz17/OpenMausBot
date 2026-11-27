@@ -1,5 +1,6 @@
 // EventSource hides SSE comment keepalives, so liveness comes from the server's visible `ping` frame.
 import type { ServerFrame } from "../../shared/wire";
+import { getAuthToken } from "./auth-storage.ts";
 import { cloudAsleep, markCloudAsleep, onCloudPower, sleepingFrame } from "./cloud-power";
 import { relayEventSource, relayLink, type LiveEventSourceLike } from "./relay-server";
 import { recordBotTextMessage, recordRuntimeEvent } from "./voice-latency-probe";
@@ -68,6 +69,8 @@ export function liveEventsUrl(options?: { since?: string | null; screens?: boole
   if (options?.screens === false) params.set("screens", "off");
   params.set("window", "1");
   params.set("frames", "thread");
+  const token = getAuthToken();
+  if (token) params.set("auth_token", token);
   return `${LIVE_EVENTS_PATH}?${params}`;
 }
 
