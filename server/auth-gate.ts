@@ -180,7 +180,8 @@ export function isExemptPath(path: string): boolean {
     path === "/api/auth/logout" ||
     path === "/api/auth/me" ||
     path === "/api/health" ||
-    path === "/health"
+    path === "/health" ||
+    path.startsWith("/api/internal/")
   ) {
     return true;
   }
